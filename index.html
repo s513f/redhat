@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>موقع تعليمي خاص</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;font-family:system-ui,Tahoma}
+body{margin:0;background:#0f172a;color:#fff;padding-bottom:80px}
+header{background:#1e293b;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:20;gap:8px;flex-wrap:wrap}
+button{background:#22c55e;border:0;color:#fff;padding:11px 14px;border-radius:12px;cursor:pointer;font-weight:bold;font-size:14px}
+button.sec{background:#334155} button.danger{background:#ef4444} button.warn{background:#f59e0b} button.blue{background:#3b82f6}
+input,select,textarea{width:100%;padding:12px;margin:7px 0;border-radius:12px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:14px}
+.card{background:#1e293b;padding:16px;border-radius:14px;margin-bottom:10px;border:1px solid #334155;cursor:pointer}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px}
+.center{max-width:460px;margin:30px auto;background:#1e293b;padding:22px;border-radius:18px}
+.hidden{display:none!important}
+.small{color:#94a3b8;font-size:13px;line-height:1.6}
+.badge{font-size:12px;background:#22c55e;padding:4px 10px;border-radius:999px}
+.badge-owner{background:#f59e0b;color:#000} .badge-admin{background:#8b5cf6} .badge-teacher{background:#3b82f6} .badge-monitor{background:#ef4444}
+.post{background:#1e293b;padding:16px;border-radius:14px;margin-bottom:12px;border:1px solid #334155}
+.post img{max-width:100%;border-radius:10px;margin-top:10px;display:block}
+.comment{background:#0f172a;padding:12px;border-radius:12px;margin-top:10px;border:1px solid #334155}
+.comment img{max-width:100%;border-radius:8px;margin-top:8px}
+.notif{position:relative}
+.notif-count{position:absolute;top:-6px;left:-6px;background:#ef4444;color:#fff;font-size:11px;padding:2px 6px;border-radius:999px;font-weight:bold}
+.announce{border-color:#f59e0b!important;background:#2a2110}
+.pending-card{border-color:#f59e0b!important;background:#2a2110}
+@media(max-width:600px){ .grid{grid-template-columns:1fr} .center{margin:12px} }
+</style>
+</head>
+<body>
+<header id="top" class="hidden"><b>📚 موقع تعليمي خاص</b><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span id="who"></span><span id="roleBadge"></span><button class="sec notif" onclick="showNotifs()">🔔 <span id="notifCount" class="notif-count hidden">0</span></button><button class="sec" onclick="openOwnerMsg()">📩 رسالة للـ Owner</button><button class="sec" onclick="openChangePass()">🔑 تغيير كلمة المرور</button><button class="sec" onclick="logout()">خروج</button></div></header>
+
+<div id="login" class="center">
+<h2 style="text-align:center">تسجيل الدخول</h2>
+<input id="loginUser" placeholder="اليوزر العشوائي">
+<input id="loginPass" type="password" placeholder="كلمة المرور">
+<button style="width:100%" onclick="doLogin()">دخول</button>
+<p id="loginErr" style="color:#f87171;text-align:center"></p>
+<p style="text-align:center"><a href="#" onclick="showRegister()" style="color:#22c55e">طالب جديد؟ سجل حساب جديد</a></p>
+<p class="small" style="text-align:center">موقع تعليمي خاص</p>
+</div>
+
+<div id="register" class="center hidden">
+<h2 style="text-align:center;margin:0">إنشاء حساب طالب جديد</h2>
+<p class="small" style="text-align:center">للطالب فقط. المعلمين والإدارة حساباتهم ثابتة من الـ Owner.</p>
+<input id="regName" placeholder="الاسم الثلاثي">
+<input id="regNational" placeholder="الرقم الشخصي">
+<button style="width:100%" onclick="doRegister()">إرسال طلب إنشاء حساب</button>
+<div id="regResult" style="margin-top:12px"></div>
+<p style="text-align:center"><a href="#" onclick="showLogin()" style="color:#22c55e">عندك حساب؟ دخول</a></p>
+</div>
+
+<div id="home" class="hidden">
+<div style="padding:16px 14px 0"><h2 style="margin:0">المواد الدراسية</h2><div id="adminPanel"></div><div id="ownerPanel"></div>
+<div class="card announce" onclick="openAnnouncements()" style="margin-top:12px"><h3 style="margin:0">📢 الإعلانات العامة</h3><p class="small" style="margin:4px 0">خاصة بالإدارة والمشرفين - لكل المدرسة</p><span id="annCount" class="small"></span></div>
+</div>
+<div class="grid" id="subjects"></div>
+</div>
+
+<div id="annPage" class="hidden">
+<div style="padding:16px"><button class="sec" onclick="show('home')">⬅ المواد</button> <h2>📢 الإعلانات العامة</h2><div id="annTools"></div></div>
+<div style="padding:0 16px" id="annList"></div>
+</div>
+
+<div id="notifPage" class="hidden">
+<div style="padding:16px"><button class="sec" onclick="show('home')">⬅ المواد</button> <h2>🔔 الإشعارات</h2><button class="sec" onclick="clearNotifs()">مسح الكل</button> <button class="blue" onclick="enablePush()">تفعيل إشعارات المتصفح</button></div>
+<div style="padding:0 16px" id="notifList"></div>
+</div>
+
+<div id="subjectPage" class="hidden">
+<div style="padding:16px"><button class="sec" onclick="show('home')">⬅ المواد</button> <h2 id="subTitle"></h2><div id="teacherTools"></div></div>
+<div style="padding:0 16px" id="chapters"></div>
+</div>
+
+<div id="chapterPage" class="hidden">
+<div style="padding:16px"><button class="sec" onclick="backToSubject()">⬅ العودة</button> <h2 id="chapTitle"></h2><button class="sec" onclick="show('home')">🏠 الرئيسية</button><div id="chapterTools" style="margin-top:10px"></div></div>
+<div style="padding:0 16px" id="posts"></div>
+</div>
+
+<div id="ownerMsgBox" class="center hidden" style="position:fixed;inset:0;margin:auto;z-index:99;height:fit-content;max-height:90vh;overflow:auto">
+<h3>📩 رسالة للـ Owner</h3><p class="small">رسالتك توصل للـ Owner بس</p>
+<textarea id="ownerMsgText" rows="4" placeholder="اكتب مشكلتك أو اقتراحك..."></textarea>
+<button style="width:100%" onclick="sendOwnerMsg()">إرسال</button><button class="sec" style="width:100%;margin-top:8px" onclick="closeOwnerMsg()">إلغاء</button>
+</div>
+
+<div id="changePassBox" class="center hidden" style="position:fixed;inset:0;margin:auto;z-index:99;height:fit-content">
+<h3>🔑 تغيير كلمة المرور</h3>
+<input id="oldPass" type="password" placeholder="كلمة المرور القديمة">
+<input id="newPass" type="password" placeholder="كلمة المرور الجديدة - 4 أرقام أو أكثر">
+<input id="newPass2" type="password" placeholder="أكد كلمة المرور الجديدة">
+<button style="width:100%" onclick="doChangePass()">حفظ كلمة المرور الجديدة</button>
+<button class="sec" style="width:100%;margin-top:8px" onclick="closeChangePass()">إلغاء</button>
+</div>
+
+<div id="publishBox" class="center hidden" style="position:fixed;inset:0;margin:auto;z-index:99;height:fit-content">
+<h3 id="publishTitle">نشر درس جديد</h3>
+<input id="pTitle" placeholder="عنوان الدرس">
+<textarea id="pText" rows="3" placeholder="وصف أو رابط..."></textarea>
+<input id="pFile" type="file" accept="image/*,.pdf,.doc,.docx">
+<button style="width:100%" onclick="savePost()">نشر</button><button class="sec" style="width:100%;margin-top:8px" onclick="closePublish()">إلغاء</button>
+</div>
+
+<div id="annPublishBox" class="center hidden" style="position:fixed;inset:0;margin:auto;z-index:99;height:fit-content">
+<h3>📢 إعلان عام جديد</h3>
+<input id="annTitle" placeholder="عنوان الإعلان">
+<textarea id="annText" rows="3" placeholder="تفاصيل الإعلان..."></textarea>
+<button style="width:100%;background:#f59e0b;color:#000" onclick="saveAnn()">نشر الإعلان</button><button class="sec" style="width:100%;margin-top:8px" onclick="closeAnnPublish()">إلغاء</button>
+</div>
+
+<div id="createStaffBox" class="center hidden" style="position:fixed;inset:0;margin:auto;z-index:99;height:fit-content;max-height:90vh;overflow:auto">
+<h3>➕ إنشاء حساب ثابت</h3>
+<input id="staffName" placeholder="الاسم الثلاثي">
+<input id="staffNational" placeholder="الرقم الشخصي">
+<select id="staffRole"><option value="teacher">معلم / معلمة</option><option value="admin">إدارة</option><option value="supervisor">مشرف</option><option value="monitor">مراقب</option></select>
+<div><p class="small">للمعلم فقط: اختار مادة أو مادتين</p><div id="staffSubsList" style="display:flex;flex-wrap:wrap;gap:6px"></div></div>
+<button style="width:100%" onclick="createStaff()">إنشاء الحساب الثابت</button>
+<div id="staffResult" style="margin-top:10px"></div>
+<button class="sec" style="width:100%;margin-top:8px" onclick="closeStaff()">إلغاء</button>
+</div>
+
+<script>
+const SUPABASE_URL = "https://osbdhivoldbuusoozvao.supabase.co";
+const SUPABASE_KEY = "sb_publishable_xVBZrUH3-MISu2QAgz8VPg_YJio15Mf";
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let deviceId = localStorage.getItem("redhat_device_id");
+if(!deviceId){ deviceId = "DEV-" + Math.random().toString(36).slice(2,10).toUpperCase(); localStorage.setItem("redhat_device_id", deviceId); }
+
+let currentUser=null, currentSub="", currentChap="";
+let subjects=["فيزياء ميكانيكا","إنجليزي","تقنية","اللغوية","الأدبية","إحصاء","أحياء","كيمياء","قرآن","رياضيات","كهربائية","تربية إسلامية"];
+let subjectsData={"فيزياء ميكانيكا":6,"إنجليزي":8,"تقنية":7,"اللغوية":0,"الأدبية":0,"إحصاء":6,"أحياء":6,"كيمياء":7,"قرآن":2,"رياضيات":8,"كهربائية":9,"تربية إسلامية":0};
+let roleNames={owner:"Owner",admin:"الإدارة",supervisor:"مشرف",monitor:"مراقب",teacher:"معلم",student:"تلميذ"};
+let roleClass={owner:"badge-owner",admin:"badge-admin",supervisor:"badge-teacher",monitor:"badge-monitor",teacher:"badge-teacher",student:""};
+async function pushNotif(title, text, target){
+  await supabaseClient.from("notifications").insert([{title, text, target:target||"all"}]);
+  updateNotifBadge();
+  if(Notification.permission==="granted"){ try{ new Notification(title,{body:text}); }catch(e){} }
+}
+async function updateNotifBadge(){
+  if(!currentUser) return;
+  let {data} = await supabaseClient.from("notifications").select("*").eq("is_read", false);
+  let unread = (data||[]).filter(n=>n.target==="all" || n.target===currentUser.username).length;
+  let el=document.getElementById("notifCount");
+  if(unread>0){ el.innerText=unread; el.classList.remove("hidden"); } else { el.classList.add("hidden"); }
+}
+function enablePush(){
+  if(!("Notification" in window)){ alert("متصفحك ما يدعمش الإشعارات"); return; }
+  Notification.requestPermission().then(p=>{ if(p==="granted"){ alert("تم تفعيل الإشعارات ✅"); pushNotif("تم تفعيل الإشعارات","حيوصلك كل جديد هنا","all"); } });
+}
+async function showNotifs(){
+  await supabaseClient.from("notifications").update({is_read:true}).eq("is_read", false);
+  updateNotifBadge();
+  let {data} = await supabaseClient.from("notifications").select("*").order("id",{ascending:false}).limit(50);
+  document.getElementById("notifList").innerHTML = data && data.length ? data.map(n=>`<div class="post"><b>${n.title}</b><p>${n.text}</p><span class="small">${n.created_at}</span></div>`).join("") : "<p class='small'>لا إشعارات بعد</p>";
+  show("notifPage");
+}
+async function clearNotifs(){ await supabaseClient.from("notifications").delete().neq("id",0); showNotifs(); }
+function showRegister(){ document.getElementById("register").classList.remove("hidden"); document.getElementById("login").classList.add("hidden"); }
+function showLogin(){ document.getElementById("login").classList.remove("hidden"); document.getElementById("register").classList.add("hidden"); }
+function openChangePass(){ if(!currentUser) return; document.getElementById("changePassBox").classList.remove("hidden"); }
+function closeChangePass(){ document.getElementById("changePassBox").classList.add("hidden"); }
+async function doChangePass(){
+  let oldP = document.getElementById("oldPass").value;
+  let newP = document.getElementById("newPass").value;
+  let newP2 = document.getElementById("newPass2").value;
+  if(oldP !== currentUser.password){ alert("القديمة غلط"); return; }
+  if(newP.length < 4){ alert("الجديدة لازم 4 أو أكثر"); return; }
+  if(newP !== newP2){ alert("التأكيد مش مطابق"); return; }
+  await supabaseClient.from("app_users").update({password:newP}).eq("username", currentUser.username);
+  currentUser.password = newP;
+  document.getElementById("oldPass").value=""; document.getElementById("newPass").value=""; document.getElementById("newPass2").value="";
+  closeChangePass(); alert("تم تغيير كلمة المرور ✅");
+}
+async function resetPass(username){
+  if(currentUser.role!=="owner") return;
+  let np = prompt("كلمة جديدة لـ "+username+":");
+  if(!np || np.length<4) return;
+  await supabaseClient.from("app_users").update({password:np}).eq("username", username);
+  showUsers(); alert("تم ✅ الكلمة الجديدة: "+np);
+}
+async function doRegister(){
+  let name=document.getElementById("regName").value.trim();
+  let nat=document.getElementById("regNational").value.trim();
+  if(name.split(" ").filter(Boolean).length<3){ alert("اكتب الاسم الثلاثي كامل"); return; }
+  if(nat.length<8){ alert("اكتب الرقم الشخصي صح"); return; }
+  let {data:exists} = await supabaseClient.from("app_users").select("*").eq("national", nat);
+  if(exists && exists.length){ alert("⛔ الرقم هذا مسجل قبل!"); return; }
+  let num=Math.floor(1000+Math.random()*9000);
+  let username="طالب "+num;
+  let password=Math.floor(1000+Math.random()*9000).toString();
+  let {error} = await supabaseClient.from("app_users").insert([{username, password, role:"student", real_name:name, national:nat, pending:true, approved:false, devices:[], teacher_subjects:[]}]);
+  if(error){ alert("خطأ: "+error.message); return; }
+  document.getElementById("regResult").innerHTML=`<div style="background:#0f172a;padding:14px;border-radius:12px;border:1px solid #f59e0b;text-align:center"><b>تم إرسال طلبك ✅</b><br><br>اليوزر: <b style="color:#f59e0b">${username}</b><br>كلمة المرور: <b style="color:#f59e0b">${password}</b><br><br><span class="small">حسابك قيد المراجعة</span><br><br><button onclick="fillLogin('${username}','${password}')">جرب الدخول</button></div>`;
+}
+function fillLogin(u,p){ showLogin(); document.getElementById("loginUser").value=u; document.getElementById("loginPass").value=p; }
+async function doLogin(){
+  let u=document.getElementById("loginUser").value.trim();
+  let p=document.getElementById("loginPass").value.trim();
+  let {data} = await supabaseClient.from("app_users").select("*").eq("username", u).eq("password", p).single();
+  if(!data){ document.getElementById("loginErr").innerText="اليوزر أو كلمة المرور غلط"; return; }
+  let f=data;
+  if(f.pending || !f.approved){ document.getElementById("loginErr").innerText="⏳ حسابك قيد المراجعة"; return; }
+  if(f.banned){ document.getElementById("loginErr").innerText="⛔ انت محظور نهائياً"; return; }
+  if(f.timeout_until && Date.now() < f.timeout_until){ let left=Math.ceil((f.timeout_until-Date.now())/60000); document.getElementById("loginErr").innerText="⏳ تايم أوت، مازال "+left+" دقيقة"; return; }
+  if(f.timeout_until && Date.now()>=f.timeout_until){ await supabaseClient.from("app_users").update({timeout_until:0}).eq("username", f.username); }
+  let devices = f.devices||[];
+  if(!devices.includes(deviceId)){
+    if(devices.length>=2){ document.getElementById("loginErr").innerText="⛔ حسابك مسجل على جهازين بس"; return; }
+    devices.push(deviceId);
+    await supabaseClient.from("app_users").update({devices}).eq("username", f.username);
+  }
+  f.teacherSubjects = f.teacher_subjects||[];
+  f.timeoutUntil = f.timeout_until||0;
+  currentUser=f;
+  document.getElementById("login").classList.add("hidden"); document.getElementById("register").classList.add("hidden");
+  document.getElementById("top").classList.remove("hidden");
+  document.getElementById("who").innerText="مرحباً، "+f.username;
+  document.getElementById("roleBadge").innerHTML=`<span class="badge ${roleClass[f.role]}">${roleNames[f.role]}${f.teacherSubjects.length ? " - "+f.teacherSubjects.join(" + ") : ""}</span>`;
+  if(f.role==="owner"){
+    let {data:pend} = await supabaseClient.from("app_users").select("*").eq("pending", true);
+    let {data:msgs} = await supabaseClient.from("owner_messages").select("*").eq("is_read", false);
+    document.getElementById("ownerPanel").innerHTML=`<div class="card" style="border-color:#f59e0b;cursor:default"><b>🔐 لوحة Owner</b><button class="warn" onclick="showPending()">⏳ طلبات معلقة (${(pend||[]).length})</button> <button onclick="showUsers()">👥 المستخدمين + كلمات المرور</button> <button onclick="openStaff()">➕ إنشاء حساب معلم / إدارة</button> <button class="warn" onclick="showTrash()">🗑️ سلة المحذوفات</button> <button onclick="showOwnerInbox()">📩 رسائل Owner (${(msgs||[]).length} جديدة)</button><div id="ownerExtra"></div></div>`;
+  }
+  if(f.role==="admin"){
+    document.getElementById("adminPanel").innerHTML=`<div class="card" style="border-color:#8b5cf6;cursor:default"><b>🔐 لوحة الإدارة</b><button class="sec" onclick="showUsers()">عرض المستخدمين</button><div id="adminExtra"></div></div>`;
+  }
+  updateNotifBadge();
+  let {data:anns} = await supabaseClient.from("announcements").select("*").eq("deleted", false);
+  document.getElementById("annCount").innerText = (anns||[]).length + " إعلان";
+  show("home");
+}
+let staffSelectedSubs=[];
+function openStaff(){
+  if(currentUser.role!=="owner") return;
+  staffSelectedSubs=[];
+  document.getElementById("staffResult").innerHTML="";
+  let subs=["فيزياء ميكانيكا","إنجليزي","تقنية","اللغوية","الأدبية","إحصاء","أحياء","كيمياء","قرآن","رياضيات","كهربائية","تربية إسلامية"];
+  document.getElementById("staffSubsList").innerHTML = subs.map(s=>`<button type="button" class="sec" style="padding:8px 10px;font-size:12px" onclick="toggleStaffSub('${s}', this)">${s}</button>`).join("");
+  document.getElementById("createStaffBox").classList.remove("hidden");
+}
+function closeStaff(){ document.getElementById("createStaffBox").classList.add("hidden"); }
+function toggleStaffSub(sub, btn){
+  if(staffSelectedSubs.includes(sub)){ staffSelectedSubs = staffSelectedSubs.filter(x=>x!==sub); btn.style.background="#334155"; }
+  else { if(staffSelectedSubs.length>=2){ alert("مادتين بس"); return; } staffSelectedSubs.push(sub); btn.style.background="#22c55e"; }
+}
+async function createStaff(){
+  if(currentUser.role!=="owner") return;
+  let name=document.getElementById("staffName").value.trim();
+  let nat=document.getElementById("staffNational").value.trim();
+  let role=document.getElementById("staffRole").value;
+  if(name.split(" ").filter(Boolean).length<3){ alert("اكتب الاسم الثلاثي"); return; }
+  if(nat.length<8){ alert("اكتب الرقم الشخصي"); return; }
+  if(role==="teacher" && staffSelectedSubs.length===0){ alert("اختار مادة المعلم"); return; }
+  let num=Math.floor(1000+Math.random()*9000);
+  let prefix={teacher:"معلم",admin:"ادارة",supervisor:"مشرف",monitor:"مراقب"}[role];
+  let username=prefix+" "+num;
+  let password=Math.floor(1000+Math.random()*9000).toString();
+  await supabaseClient.from("app_users").insert([{username, password, role, real_name:name, national:nat, approved:true, pending:false, devices:[], teacher_subjects: role==="teacher" ? staffSelectedSubs : []}]);
+  document.getElementById("staffResult").innerHTML=`<div style="background:#0f172a;padding:12px;border-radius:12px;border:1px solid #22c55e;text-align:center"><b>تم ✅</b><br>اليوزر: <b style="color:#22c55e">${username}</b><br>كلمة: <b style="color:#22c55e">${password}</b></div>`;
+}
+async function showPending(){
+  if(currentUser.role!=="owner") return;
+  let {data:list} = await supabaseClient.from("app_users").select("*").eq("pending", true);
+  document.getElementById("ownerExtra").innerHTML = "<h3>⏳ طلبات - طلاب بس</h3>" + ((list||[]).length ? list.map(u=>`<div class="post pending-card"><b>${u.username}</b> - تلميذ<br><span class="small">الاسم: ${u.real_name}<br>الرقم: ${u.national}</span><br><br><button onclick="approveUser('${u.username}')">✅ قبول</button> <button class="danger" onclick="rejectUser('${u.username}')">❌ رفض وحذف</button></div>`).join("") : "<p class='small'>لا طلبات</p>");
+}
+async function approveUser(username){
+  if(currentUser.role!=="owner") return;
+  await supabaseClient.from("app_users").update({pending:false, approved:true}).eq("username", username);
+  await pushNotif("✅ تم قبول حسابك", "Owner قبل طلبك", username);
+  showPending(); alert("تم القبول ✅");
+}
+async function rejectUser(username){
+  if(currentUser.role!=="owner") return;
+  if(!confirm("ترفض وتحذف؟")) return;
+  await supabaseClient.from("app_users").delete().eq("username", username);
+  showPending();
+}
+async function showUsers(){
+  if(!["owner","admin","supervisor"].includes(currentUser.role)) return;
+  let {data:list} = await supabaseClient.from("app_users").select("*").eq("pending", false).order("id");
+  let html=(list||[]).filter(u=>(!u.hidden || currentUser.role==="owner")).map(u=>{
+    let status="";
+    if(currentUser.role==="owner"){
+      if(u.banned) status=`<span style="color:#ef4444">⛔ BAN</span>`;
+      else if(u.timeout_until && Date.now()<u.timeout_until) status=`<span style="color:#f59e0b">⏳ TIMEOUT</span>`;
+    }
+    let teacherInfo = u.teacher_subjects && u.teacher_subjects.length ? `<br><span class="small">مواد: ${u.teacher_subjects.join(" + ")}</span>` : "";
+    let passInfo = currentUser.role==="owner" ? `<br><span class="small" style="color:#f59e0b">🔑 كلمة (Owner بس): ${u.password}</span> <button class="sec" style="padding:4px 10px;font-size:11px" onclick="resetPass('${u.username}')">إعادة تعيين</button>` : "";
+    let deviceInfo = currentUser.role==="owner" ? `<br><span class="small">أجهزة: ${(u.devices||[]).length}/2 <button class="sec" style="padding:2px 8px;font-size:11px" onclick="resetDevices('${u.username}')">فك الأجهزة</button></span>` : "";
+    let controls="";
+    if(currentUser.role==="owner" && u.username!=="OWNER-000"){
+      controls=`<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="warn" style="padding:6px 10px;font-size:12px" onclick="timeoutUser('${u.username}',10)">تايم أوت 10د</button><button class="warn" style="padding:6px 10px;font-size:12px" onclick="timeoutUser('${u.username}',60)">ساعة</button><button class="warn" style="padding:6px 10px;font-size:12px" onclick="timeoutUser('${u.username}',1440)">يوم</button><button class="danger" style="padding:6px 10px;font-size:12px" onclick="banUser('${u.username}')">⛔ BAN</button><button style="padding:6px 10px;font-size:12px;background:#22c55e" onclick="unbanUser('${u.username}')">✅ فك الحظر</button></div>`;
+    }
+    return `<div style="padding:10px;border-bottom:1px solid #334155"><b>${u.username}</b> - ${roleNames[u.role]} ${status}${teacherInfo}${passInfo}${deviceInfo}<br><span class="small">الاسم: ${u.real_name} | الرقم: ${u.national}</span>${controls}</div>`;
+  }).join("");
+  let target=currentUser.role==="owner"?"ownerExtra":"adminExtra";
+  document.getElementById(target).innerHTML=html;
+}
+async function resetDevices(username){ if(currentUser.role!=="owner") return; await supabaseClient.from("app_users").update({devices:[]}).eq("username", username); showUsers(); }
+async function timeoutUser(username, minutes){
+  if(currentUser.role!=="owner") return;
+  await supabaseClient.from("app_users").update({timeout_until: Date.now()+minutes*60000, banned:false}).eq("username", username);
+  await pushNotif("⏳ تايم أوت", "تايم أوت "+minutes+" دقيقة", username);
+  showUsers();
+}
+async function banUser(username){
+  if(currentUser.role!=="owner") return;
+  await supabaseClient.from("app_users").update({banned:true, timeout_until:0}).eq("username", username); showUsers();
+}
+async function unbanUser(username){
+  if(currentUser.role!=="owner") return;
+  await supabaseClient.from("app_users").update({banned:false, timeout_until:0}).eq("username", username); showUsers();
+}
+function logout(){ location.reload(); }
+function show(id){ ["home","subjectPage","chapterPage","annPage","notifPage"].forEach(x=>document.getElementById(x).classList.add("hidden")); document.getElementById(id).classList.remove("hidden"); if(id==="home") renderSubjects(); }
+function renderSubjects(){ document.getElementById("subjects").innerHTML=subjects.map(s=>`<div class="card" onclick="openSubject('${s}')"><h3>${s}</h3><p class="small">${subjectsData[s]===0?"محتوى مفتوح":subjectsData[s]+" أبواب"}</p></div>`).join(""); }
+async function openSubject(s){
+  currentSub=s; document.getElementById("subTitle").innerText=s;
+  let {data:teachers} = await supabaseClient.from("app_users").select("*").eq("role","teacher").eq("pending", false);
+  let teachersOfSub = (teachers||[]).filter(u=>u.teacher_subjects && u.teacher_subjects.includes(s));
+  let teachersHtml = teachersOfSub.length ? `<div class="card" style="cursor:default"><b>👨‍🏫 معلم ${s}:</b><p class="small">${teachersOfSub.map(t=>t.username).join("<br>")}</p></div>` : `<p class="small">لا يوجد معلم معتمد لهذه المادة بعد</p>`;
+  let canPublish=["owner","admin","teacher"].includes(currentUser.role);
+  document.getElementById("teacherTools").innerHTML = teachersHtml + (canPublish ? `<button onclick="openPublish()">📤 نشر درس / كتاب</button><p class="small">${currentUser.role==="admin" ? "انت إدارة، تنشر في أي روم" : currentUser.role==="teacher" ? "انت معلم "+(currentUser.teacherSubjects||[]).join(" + ")+", تنشر في رومك بس" : ""}</p>` : `<p class="small">انت تلميذ، تشوف وتسأل بس.</p>`);
+  let html=""; let count=subjectsData[s];
+  if(count===0){ html=`<div class="card" onclick="openChap('المحتوى العام')"><h3>المحتوى العام</h3></div>`; }
+  else { for(let i=1;i<=count;i++){ let name="الباب "+["الأول","الثاني","الثالث","الرابع","الخامس","السادس","السابع","الثامن","التاسع"][i-1]; html+=`<div class="card" onclick="openChap('${name}')"><h3>${name}</h3></div>`; } }
+  html+=`<div class="card" onclick="openChap('كتاب المادة كامل')" style="border-color:#22c55e"><h3>📚 كتاب المادة كامل</h3><p class="small">الكتاب كامل - PDF</p></div>`;
+  document.getElementById("chapters").innerHTML=html; show("subjectPage");
+}
+function backToSubject(){ show("subjectPage"); }
+async function openChap(ch){
+  currentChap=ch;
+  document.getElementById("chapTitle").innerText=currentSub+" / "+ch;
+  let canPublish=["owner","admin","teacher"].includes(currentUser.role);
+  document.getElementById("chapterTools").innerHTML = canPublish ? `<button onclick="openPublish()">📤 نشر درس هنا في ${ch}</button>` : `<p class="small">انت تلميذ، تعلق وتسأل بس</p>`;
+  renderPosts(); show("chapterPage");
+}
+async function renderPosts(){
+  let {data:list} = await supabaseClient.from("posts").select("*").eq("subject", currentSub).eq("chapter", currentChap).eq("deleted", false).order("id",{ascending:false});
+  let {data:allComments} = await supabaseClient.from("comments").select("*").eq("deleted", false);
+  let {data:allUsers} = await supabaseClient.from("app_users").select("*");
+  document.getElementById("posts").innerHTML=(list||[]).length? (list||[]).map(p=>{
+    let postComments=(allComments||[]).filter(c=>c.post_id===p.id);
+    let canDeletePost=["owner","admin","supervisor"].includes(currentUser.role);
+    let poster=(allUsers||[]).find(u=>u.username===p.user_name);
+    let teacherTag="";
+    if(poster && poster.role==="teacher") teacherTag=`<span class="badge" style="background:#3b82f6">معلم ${p.subject}</span>`;
+    else if(poster && poster.role==="admin") teacherTag=`<span class="badge" style="background:#8b5cf6">الإدارة</span>`;
+    else if(poster && poster.role==="owner") teacherTag=`<span class="badge badge-owner">Owner</span>`;
+    return `<div class="post"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${p.title}</b><span>${teacherTag} <span class="badge">${p.user_name}</span></span></div><p>${p.text||""}</p>${p.file_url?`<a href="${p.file_url}" target="_blank" style="color:#22c55e">فتح الملف 📎</a>`:""}<br>${canDeletePost?`<button class="danger" style="padding:6px 12px;font-size:12px" onclick="softDeletePost(${p.id})">حذف - للسلة</button>`:""}<hr style="border-color:#334155"><b>❓ الأسئلة</b>${postComments.map(c=>{ let displayName=currentUser.role==="monitor"?"مستخدم":c.user_name; let canDel=["owner","admin","supervisor","monitor"].includes(currentUser.role); return `<div class="comment"><b>${displayName}</b><p>${c.text}</p>${c.file_url?`<img src="${c.file_url}">`:""}${canDel?`<br><button class="danger" style="padding:4px 10px;font-size:11px" onclick="softDeleteComment(${c.id})">حذف التعليق - للسلة</button>`:""}</div>`; }).join("")}<div style="margin-top:10px"><textarea id="cText-${p.id}" placeholder="اسأل سؤالك..."></textarea><input type="file" id="cFile-${p.id}" accept="image/*"><button onclick="addComment(${p.id})">إرسال سؤال 💬</button></div></div>`;
+  }).join("") : "<p class='small'>لا يوجد دروس بعد.</p>";
+}
+async function softDeletePost(id){ await supabaseClient.from("posts").update({deleted:true}).eq("id", id); renderPosts(); }
+async function softDeleteComment(id){ await supabaseClient.from("comments").update({deleted:true}).eq("id", id); renderPosts(); }
+async function showTrash(){
+  if(currentUser.role!=="owner") return;
+  let {data:tp} = await supabaseClient.from("posts").select("*").eq("deleted", true);
+  let {data:tc} = await supabaseClient.from("comments").select("*").eq("deleted", true);
+  document.getElementById("posts").innerHTML="<h3>🗑️ سلة المحذوفات - Owner فقط</h3>" + (tp||[]).map(p=>`<div class="post"><b>${p.title}</b> - ${p.user_name}<br><button onclick="restorePost(${p.id})">استرجاع</button> <button class="danger" onclick="hardDeletePost(${p.id})">حذف نهائي</button></div>`).join("") + (tc||[]).map(c=>`<div class="comment"><b>${c.user_name}</b>: ${c.text}<br><button onclick="restoreComment(${c.id})">استرجاع</button> <button class="danger" onclick="hardDeleteComment(${c.id})">حذف نهائي</button></div>`).join("") + (((tp||[]).length===0 && (tc||[]).length===0) ? "<p class='small'>السلة فاضية</p>" : "");
+  show("chapterPage");
+}
+async function restorePost(id){ await supabaseClient.from("posts").update({deleted:false}).eq("id", id); showTrash(); }
+async function restoreComment(id){ await supabaseClient.from("comments").update({deleted:false}).eq("id", id); showTrash(); }
+async function hardDeletePost(id){ if(!confirm("حذف نهائي؟")) return; await supabaseClient.from("posts").delete().eq("id", id); showTrash(); }
+async function hardDeleteComment(id){ if(!confirm("حذف نهائي؟")) return; await supabaseClient.from("comments").delete().eq("id", id); showTrash(); }
+async function openAnnouncements(){
+  let canAnn=["owner","admin","supervisor"].includes(currentUser.role);
+  document.getElementById("annTools").innerHTML = canAnn ? `<button style="background:#f59e0b;color:#000" onclick="openAnnPublish()">📢 نشر إعلان عام</button>` : `<p class="small">الإعلانات من الإدارة والمشرفين بس</p>`;
+  let {data:list} = await supabaseClient.from("announcements").select("*").eq("deleted", false).order("id",{ascending:false});
+  document.getElementById("annList").innerHTML = (list||[]).length ? list.map(a=>`<div class="post announce"><b>📢 ${a.title}</b> <span class="badge">${a.user_name} - ${roleNames[a.role]}</span><p>${a.text}</p><span class="small">${a.created_at}</span><br>${canAnn?`<button class="danger" style="padding:6px 12px;font-size:12px" onclick="deleteAnn(${a.id})">حذف الإعلان</button>`:""}</div>`).join("") : "<p class='small'>لا إعلانات بعد</p>";
+  show("annPage");
+}
+function openAnnPublish(){ if(!["owner","admin","supervisor"].includes(currentUser.role)) return; document.getElementById("annPublishBox").classList.remove("hidden"); }
+function closeAnnPublish(){ document.getElementById("annPublishBox").classList.add("hidden"); }
+async function saveAnn(){
+  let t=document.getElementById("annTitle").value, tx=document.getElementById("annText").value;
+  if(!t || !tx){ alert("اكتب العنوان والتفاصيل"); return; }
+  await supabaseClient.from("announcements").insert([{title:t, text:tx, user_name:currentUser.username, role:currentUser.role}]);
+  document.getElementById("annTitle").value=""; document.getElementById("annText").value=""; closeAnnPublish();
+  await pushNotif("📢 إعلان عام جديد: "+t, tx, "all");
+  openAnnouncements();
+}
+async function deleteAnn(id){ await supabaseClient.from("announcements").update({deleted:true}).eq("id", id); openAnnouncements(); }
+function openPublish(){ if(!["owner","admin","teacher"].includes(currentUser.role)) return; document.getElementById("publishTitle").innerText="نشر درس في "+currentSub+" / "+(currentChap||""); document.getElementById("publishBox").classList.remove("hidden"); }
+function closePublish(){ document.getElementById("publishBox").classList.add("hidden"); }
+async function savePost(){
+  if(currentUser.role==="teacher"){
+    if(!currentUser.teacherSubjects || !currentUser.teacherSubjects.includes(currentSub)){ alert("انت معلم "+(currentUser.teacherSubjects||[]).join(" + ")+"، ما تقدرش تنشر في "+currentSub); return; }
+  }
+  let t=document.getElementById("pTitle").value, tx=document.getElementById("pText").value, f=document.getElementById("pFile").files[0];
+  if(!t){ alert("اكتب العنوان"); return; }
+  let fileUrl="";
+  if(f){ fileUrl = URL.createObjectURL(f); }
+  await supabaseClient.from("posts").insert([{title:t, text:tx, user_name:currentUser.username, subject:currentSub, chapter:currentChap||"المحتوى العام", file_url:fileUrl}]);
+  document.getElementById("pTitle").value=""; document.getElementById("pText").value=""; closePublish();
+  await pushNotif("📚 درس جديد في "+currentSub, t+" - "+(currentChap||""), "all");
+  if(currentChap) renderPosts(); else openSubject(currentSub);
+  alert("تم النشر ✅");
+}
+async function addComment(postId){
+  if(currentUser.banned){ alert("انت محظور"); return; }
+  if(currentUser.timeoutUntil && Date.now() < currentUser.timeoutUntil){ alert("تايم أوت"); return; }
+  let txt=document.getElementById("cText-"+postId).value;
+  let f=document.getElementById("cFile-"+postId).files[0];
+  if(!txt && !f){ alert("اكتب سؤالك أو حط صورة"); return; }
+  let fileUrl=f?URL.createObjectURL(f):"";
+  await supabaseClient.from("comments").insert([{post_id:postId, user_name:currentUser.username, text:txt, file_url:fileUrl}]);
+  renderPosts();
+}
+function openOwnerMsg(){ document.getElementById("ownerMsgBox").classList.remove("hidden"); }
+function closeOwnerMsg(){ document.getElementById("ownerMsgBox").classList.add("hidden"); }
+async function sendOwnerMsg(){
+  if(!currentUser) return;
+  let txt=document.getElementById("ownerMsgText").value;
+  if(!txt){ alert("اكتب رسالتك"); return; }
+  await supabaseClient.from("owner_messages").insert([{from_user:currentUser.username, real_name:currentUser.real_name, text:txt}]);
+  document.getElementById("ownerMsgText").value=""; closeOwnerMsg(); alert("تم إرسال رسالتك للـ Owner ✅");
+}
+async function showOwnerInbox(){
+  if(currentUser.role!=="owner") return;
+  await supabaseClient.from("owner_messages").update({is_read:true}).eq("is_read", false);
+  let {data} = await supabaseClient.from("owner_messages").select("*").order("id",{ascending:false});
+  document.getElementById("ownerExtra").innerHTML="<h3>📩 رسائل Owner</h3>" + (data||[]).map(m=>`<div class="post"><b>من: ${m.from_user}</b> <span class="small">الاسم: ${m.real_name}</span><p>${m.text}</p></div>`).join("") + ((data||[]).length===0?"<p class='small'>لا رسائل</p>":"");
+}
+</script>
+</body>
+</html>
